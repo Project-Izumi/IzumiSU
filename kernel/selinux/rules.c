@@ -116,6 +116,15 @@ static int apply_kernelsu_rules_fn(void *ptr)
     if (!ksu_allow(db, "init", KERNEL_SU_DOMAIN, "process2", "nosuid_transition"))
         pr_err("Ocean: init to ksu nosuid transition rule unavailable\n");
 
+    /* Android's compiled Binder rules predate this dynamic type. The
+     * context manager returns service handles. Framework and libsu peers
+     * also exchange callbacks using Binder handles they already hold. */
+    ksu_allow(db, "servicemanager", KERNEL_SU_DOMAIN, "binder", "transfer");
+    ksu_allow(db, "system_server", KERNEL_SU_DOMAIN, "binder", "transfer");
+    ksu_allow(db, "system_server", KERNEL_SU_DOMAIN, "binder", "call");
+    ksu_allow(db, "untrusted_app", KERNEL_SU_DOMAIN, "binder", "call");
+    ksu_allow(db, "untrusted_app", KERNEL_SU_DOMAIN, "binder", "transfer");
+
     /* Access for Manager discovery and grant persistence. */
     ksu_allow(db, "kernel", "kernel", "capability", "dac_override");
     ksu_allow(db, "kernel", "system_data_file", "dir", "search");
