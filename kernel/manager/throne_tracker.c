@@ -9,6 +9,7 @@
 #include <linux/string.h>
 #include <linux/types.h>
 #include <linux/version.h>
+#include <linux/workqueue.h>
 
 #include "policy/allowlist.h"
 #include "manager/apk_sign.h"
@@ -103,8 +104,6 @@ struct my_dir_context {
 #define FILLDIR_ACTOR_STOP -EINVAL
 #endif
 
-extern bool is_manager_apk(char *path);
-
 static bool maybe_manager_apk_dir(const char *path)
 {
 #ifdef KSU_MANAGER_PACKAGE
@@ -160,7 +159,6 @@ FILLDIR_RETURN_TYPE my_actor(struct dir_context *ctx, const char *name,
 		if ((namelen == 8) && (strncmp(name, "base.apk", namelen) == 0)) {
 			if (maybe_manager_apk_dir(my_ctx->parent_dir)) {
 				snprintf((char *)my_ctx->private_data, DATA_PATH_LEN, "%s/%.*s", my_ctx->parent_dir, namelen, name);
-				strcpy(cached_manager_apk_path, (char *)my_ctx->private_data);
 			}
 			return FILLDIR_ACTOR_STOP;
 		}
@@ -169,7 +167,8 @@ FILLDIR_RETURN_TYPE my_actor(struct dir_context *ctx, const char *name,
 	return FILLDIR_ACTOR_CONTINUE;
 }
 
-void search_manager(const char *path, int depth, struct list_head *uid_data)
+static void search_manager(const char *path, int depth, struct list_head *uid_data,
+			   bool *missing_key)
 {
 	int i, stop = 0;
 	struct list_head data_path_list;
@@ -237,7 +236,7 @@ void search_manager(const char *path, int depth, struct list_head *uid_data)
 			if (!candidate_path[0])
 				goto skip_iterate;
 
-			bool is_manager = is_manager_apk(candidate_path);
+			bool is_manager = is_manager_apk(candidate_path, missing_key);
 			pr_info("Found manager base.apk at path: %s, is_manager: %d\n", candidate_path, is_manager);
 
 			if (unlikely(!is_manager))
@@ -245,6 +244,10 @@ void search_manager(const char *path, int depth, struct list_head *uid_data)
 
 			stop = 1;
 			crown_manager(candidate_path, uid_data);
+			/* Never cache an unverified or unreadable candidate. */
+			if (ksu_is_manager_appid_valid())
+				strscpy(cached_manager_apk_path, candidate_path,
+					sizeof(cached_manager_apk_path));
 
 		skip_iterate:
 			list_del(&pos->list);
@@ -278,9 +281,41 @@ static bool is_uid_exist(uid_t uid, char *package, void *data)
 	return exist;
 }
 
-void track_throne(bool prune_only)
+/* Protected by throne_tracker_mutex. Limit background scans per boot. */
+static const unsigned int retry_seconds[] = { 12, 30, 60 };
+static unsigned int retries_queued;
+static bool retry_needed;
+static bool tracker_stopping;
+static void retry_manager(struct work_struct *work);
+static DECLARE_DELAYED_WORK(manager_retry, retry_manager);
+
+static void update_retry(bool missing_key)
 {
+	retry_needed = missing_key && !ksu_is_manager_appid_valid();
+	if (!retry_needed || tracker_stopping ||
+	    retries_queued >= ARRAY_SIZE(retry_seconds))
+		return;
+
+	if (schedule_delayed_work(&manager_retry, retry_seconds[retries_queued] * HZ)) {
+		pr_notice("Manager ENOKEY retry %u queued in %us\n",
+			  retries_queued + 1, retry_seconds[retries_queued]);
+		retries_queued++;
+	}
+}
+
+static void track_packages(bool prune_only, bool retry)
+{
+	bool missing_key = false;
+
 	mutex_lock(&throne_tracker_mutex);
+	if (tracker_stopping || (retry && (!retry_needed || ksu_is_manager_appid_valid()))) {
+		mutex_unlock(&throne_tracker_mutex);
+		return;
+	}
+	if (retry) {
+		retry_needed = false;
+		pr_notice("Manager retry %u starting\n", retries_queued);
+	}
 	const struct cred *old_cred = override_creds(ksu_cred);
 	struct file *fp = filp_open(SYSTEM_PACKAGES_LIST_PATH, O_RDONLY, 0);
 	if (IS_ERR(fp)) {
@@ -408,13 +443,18 @@ void track_throne(bool prune_only)
 #else
 		pr_info("Searching manager...\n");
 #endif
-		search_manager("/data/app", 2, &uid_list);
+		search_manager("/data/app", 2, &uid_list, &missing_key);
+		if (retry)
+			pr_notice("Manager retry %u verified=%d missing_key=%d\n",
+				  retries_queued, ksu_is_manager_appid_valid(), missing_key);
+		update_retry(missing_key);
 		pr_info("Search manager finished\n");
 	}
 
 prune:
-	// then prune the allowlist
-	ksu_prune_allowlist(is_uid_exist, &uid_list);
+	/* A background discovery retry must not prune authorization records. */
+	if (!retry)
+		ksu_prune_allowlist(is_uid_exist, &uid_list);
 out:
 	// free uid_list
 	list_for_each_entry_safe (np, n, &uid_list, list) {
@@ -424,6 +464,16 @@ out:
 out_revert_cred:
 	revert_creds(old_cred);
 	mutex_unlock(&throne_tracker_mutex);
+}
+
+void track_throne(bool prune_only)
+{
+	track_packages(prune_only, false);
+}
+
+static void retry_manager(struct work_struct *work)
+{
+	track_packages(false, true);
 }
 
 void __init ksu_throne_tracker_init()
@@ -438,5 +488,8 @@ void __init ksu_throne_tracker_init()
 
 void __exit ksu_throne_tracker_exit()
 {
-	// nothing to do
+	mutex_lock(&throne_tracker_mutex);
+	tracker_stopping = true;
+	mutex_unlock(&throne_tracker_mutex);
+	cancel_delayed_work_sync(&manager_retry);
 }

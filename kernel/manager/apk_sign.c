@@ -147,7 +147,8 @@ static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, unsigned
 
 static __always_inline bool check_v2_signature(char *path,
                                                unsigned expected_size,
-                                               const char *expected_sha256)
+                                               const char *expected_sha256,
+                                               bool *missing_key)
 {
 	unsigned char buffer[0x10] = { 0 };
 	u32 cd_offset, cd_size;
@@ -163,6 +164,8 @@ static __always_inline bool check_v2_signature(char *path,
 	struct file *fp = ksu_filp_open_nonotify_stage(path, O_RDONLY | O_NOATIME,
 						       &failed_stage);
 	if (IS_ERR(fp)) {
+		if (PTR_ERR(fp) == -ENOKEY)
+			*missing_key = true;
 		pr_err("APK open failed stage=%s errno=%ld path=%s\n",
 		       failed_stage, PTR_ERR(fp), path);
 		return false;
@@ -368,7 +371,8 @@ int get_pkg_from_apk_dir_path(char *pkg, const char *path)
 	return 0;
 }
 
-bool is_manager_apk(char *path)
+bool is_manager_apk(char *path, bool *missing_key)
 {
-	return check_v2_signature(path, EXPECTED_MANAGER_SIZE, EXPECTED_MANAGER_HASH);
+	return check_v2_signature(path, EXPECTED_MANAGER_SIZE, EXPECTED_MANAGER_HASH,
+				  missing_key);
 }

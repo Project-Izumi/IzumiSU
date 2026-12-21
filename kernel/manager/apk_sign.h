@@ -3,7 +3,7 @@
 
 #include <linux/types.h>
 
-bool is_manager_apk(char *path);
+bool is_manager_apk(char *path, bool *missing_key);
 int get_pkg_from_apk_dir_path(char *pkg, const char *path);
 
 #endif
