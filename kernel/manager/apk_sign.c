@@ -159,9 +159,12 @@ static __always_inline bool check_v2_signature(char *path,
 	bool v2_signing_valid = false;
 	int v2_signing_blocks = 0;
 
-	struct file *fp = ksu_filp_open_nonotify(path, O_RDONLY | O_NOATIME);
+	const char *failed_stage = "unknown";
+	struct file *fp = ksu_filp_open_nonotify_stage(path, O_RDONLY | O_NOATIME,
+						       &failed_stage);
 	if (IS_ERR(fp)) {
-		pr_err("open %s error.\n", path);
+		pr_err("APK open failed stage=%s errno=%ld path=%s\n",
+		       failed_stage, PTR_ERR(fp), path);
 		return false;
 	}
 

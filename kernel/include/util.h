@@ -106,13 +106,16 @@ static void __user *userspace_stack_buffer(const void *d, size_t len)
 	return copy_to_user(p, d, len) ? NULL : p;
 }
 
-static inline struct file *ksu_filp_open_nonotify(const char *path, int flags)
+static inline struct file *ksu_filp_open_nonotify_stage(const char *path, int flags,
+                                                         const char **failed_stage)
 {
     struct path p;
     struct file *f;
     int ret;
     ret = kern_path(path, (flags & O_NOFOLLOW) ? 0 : LOOKUP_FOLLOW, &p);
     if (ret) {
+        if (failed_stage)
+            *failed_stage = "kern_path";
         return ERR_PTR(ret);
     }
 
@@ -122,8 +125,15 @@ static inline struct file *ksu_filp_open_nonotify(const char *path, int flags)
     f = dentry_open(&p, flags | __FMODE_NONOTIFY, current_cred());
 #endif
 
+    if (failed_stage && IS_ERR(f))
+        *failed_stage = "dentry_open";
     path_put(&p);
     return f;
+}
+
+static inline struct file *ksu_filp_open_nonotify(const char *path, int flags)
+{
+    return ksu_filp_open_nonotify_stage(path, flags, NULL);
 }
 
 #endif
