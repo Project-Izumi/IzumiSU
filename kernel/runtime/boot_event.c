@@ -71,7 +71,6 @@ void on_post_fs_data(void)
 	pr_info("ksud %s\n", ksu_ksud_present ? "present" : "not installed");
 	// sanity check, this may influence the performance
 	ksu_stop_input_hook_runtime();
-	ksu_selinux_hide_handle_post_fs_data();
 }
 
 extern void ext4_unregister_sysfs(struct super_block *sb);

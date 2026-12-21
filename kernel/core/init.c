@@ -146,7 +146,6 @@ int __init kernelsu_init(void)
 
 	ksu_lsm_hook_init();
 
-	ksu_selinux_hide_init();
 
 	ksu_supercalls_init();
 
@@ -225,7 +224,6 @@ void __exit kernelsu_exit(void)
 
 	ksu_allowlist_exit();
 
-	ksu_selinux_hide_exit();
 
 	ksu_sulog_exit();
 

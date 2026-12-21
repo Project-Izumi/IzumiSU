@@ -268,7 +268,6 @@ static bool check_argv(struct user_arg_ptr argv, int index,
 
 static void ksu_initialize_selinux_tw_func(struct callback_head *cb)
 {
-	ksu_selinux_hide_handle_second_stage();
 	apply_kernelsu_rules();
 	ksu_feature_apply_forced();
 	cache_sid();
