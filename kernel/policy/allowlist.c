@@ -465,6 +465,9 @@ static void do_persistent_allow_list(struct callback_head *_cb)
         pr_err("ocean-al save refused outside global init\n");
         goto out;
     }
+    pr_info("ocean-al save init session_present=%d same_as_early=%d\n",
+            !!current_cred()->session_keyring,
+            current_cred()->session_keyring == ksu_cred->session_keyring);
     fp = filp_open(KERNEL_SU_ALLOWLIST, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644);
     if (IS_ERR(fp)) {
         pr_err("ocean-al save open errno=%ld\n", PTR_ERR(fp));
@@ -505,6 +508,7 @@ static void do_persistent_allow_list(struct callback_head *_cb)
         }
     }
     mutex_unlock(&allowlist_mutex);
+    pr_info("ocean-al save writes complete bytes=%lld\n", (long long)off);
 
 close_file:
     filp_close(fp, 0);
@@ -580,6 +584,25 @@ static bool ocean_header_read_ok(const char *field, ssize_t n)
 	return false;
 }
 
+/* Diagnostic only. Test the former save context before the regular
+ * loader can populate the inode cache. No creation, truncation or reads.
+ * Never log key identifiers, paths, credentials or profile contents.
+ */
+static void ocean_compare_open(void)
+{
+    const struct cred *saved = override_creds(ksu_cred);
+    struct file *probe = filp_open(KERNEL_SU_ALLOWLIST,
+                                  O_RDONLY | O_NOFOLLOW | O_NONBLOCK, 0);
+    long result = IS_ERR(probe) ? PTR_ERR(probe) : 0;
+
+    if (!IS_ERR(probe))
+        filp_close(probe, 0);
+    revert_creds(saved);
+    pr_info("ocean-al control open=%ld early_session=%d loader_session=%d same=%d\n",
+            result, !!ksu_cred->session_keyring, !!saved->session_keyring,
+            saved->session_keyring == ksu_cred->session_keyring);
+}
+
 void ksu_load_allow_list()
 {
 #ifdef CONFIG_KSU_DISABLE_POLICY
@@ -594,13 +617,14 @@ void ksu_load_allow_list()
 	u32 version;
 	size_t app_profile_size;
 
-	// load allowlist now!
+	ocean_compare_open();
 	fp = filp_open(KERNEL_SU_ALLOWLIST, O_RDONLY, 0);
 	if (IS_ERR(fp)) {
 		pr_err("ocean-al load open errno=%ld\n", PTR_ERR(fp));
 		return;
 	}
 
+	pr_info("ocean-al normal load open=0\n");
 	ret = ksu_kernel_read_compat(fp, &magic, sizeof(magic), &off);
 	if (!ocean_header_read_ok("magic", ret))
 		goto exit;
