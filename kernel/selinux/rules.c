@@ -304,11 +304,6 @@ static int apply_kernelsu_rules_fn(void *ptr)
     ksu_allow(db, KERNEL_SU_DOMAIN, "devpts", "chr_file", "read");
     ksu_allow(db, KERNEL_SU_DOMAIN, "devpts", "chr_file", "write");
     ksu_allow(db, KERNEL_SU_DOMAIN, "devpts", "chr_file", "ioctl");
-    ksu_allow(db, KERNEL_SU_DOMAIN, "shell_devpts", "chr_file", "getattr");
-    ksu_allow(db, KERNEL_SU_DOMAIN, "shell_devpts", "chr_file", "open");
-    ksu_allow(db, KERNEL_SU_DOMAIN, "shell_devpts", "chr_file", "read");
-    ksu_allow(db, KERNEL_SU_DOMAIN, "shell_devpts", "chr_file", "write");
-    ksu_allow(db, KERNEL_SU_DOMAIN, "shell_devpts", "chr_file", "ioctl");
     ksu_allow(db, KERNEL_SU_DOMAIN, "owntty_device", "chr_file", "getattr");
     ksu_allow(db, KERNEL_SU_DOMAIN, "owntty_device", "chr_file", "open");
     ksu_allow(db, KERNEL_SU_DOMAIN, "owntty_device", "chr_file", "read");
