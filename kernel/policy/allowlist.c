@@ -454,9 +454,18 @@ static void do_persistent_allow_list(struct callback_head *_cb)
     loff_t off = 0;
     int i;
 
-    const struct cred *saved = override_creds(ksu_cred);
-    struct file *fp =
-        filp_open(KERNEL_SU_ALLOWLIST, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    struct file *fp;
+
+    /*
+     * Fenrir 4.9 uses process-scoped fscrypt lookup. This task_work is
+     * already queued to init. Keep its normal file access checks and
+     * session instead of the pre-userspace snapshot from module init.
+     */
+    if (!is_global_init(current)) {
+        pr_err("ocean-al save refused outside global init\n");
+        goto out;
+    }
+    fp = filp_open(KERNEL_SU_ALLOWLIST, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644);
     if (IS_ERR(fp)) {
         pr_err("ocean-al save open errno=%ld\n", PTR_ERR(fp));
         goto out;
@@ -500,7 +509,6 @@ static void do_persistent_allow_list(struct callback_head *_cb)
 close_file:
     filp_close(fp, 0);
 out:
-    revert_creds(saved);
     kfree(_cb);
 }
 
