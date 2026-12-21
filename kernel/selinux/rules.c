@@ -101,106 +101,219 @@ static int apply_kernelsu_rules_fn(void *ptr)
 {
 	struct policydb *db = (struct policydb *)ptr;
 
+    /* Ocean bring-up: keep this domain enforcing. No wildcard process2
+     * grants, even for init. The existing init rc explicitly sets execcon. */
     ksu_type(db, KERNEL_SU_DOMAIN, "domain");
-    ksu_permissive(db, KERNEL_SU_DOMAIN);
+    ksu_enforce(db, KERNEL_SU_DOMAIN);
     ksu_typeattribute(db, KERNEL_SU_DOMAIN, "mlstrustedsubject");
-    ksu_typeattribute(db, KERNEL_SU_DOMAIN, "netdomain");
-    ksu_typeattribute(db, KERNEL_SU_DOMAIN, "bluetoothdomain");
-
-    // Create unconstrained file type
     ksu_type(db, KERNEL_SU_FILE, "file_type");
     ksu_typeattribute(db, KERNEL_SU_FILE, "mlstrustedobject");
-    ksu_allow(db, "domain", KERNEL_SU_FILE, ALL, ALL);
 
-    // allow all!
-    ksu_allow(db, KERNEL_SU_DOMAIN, ALL, ALL, ALL);
+    ksu_allow(db, "init", KERNEL_SU_DOMAIN, "process", "transition");
+    if (!ksu_allow(db, "init", KERNEL_SU_DOMAIN, "process2", "nosuid_transition"))
+        pr_err("Ocean: init to ksu nosuid transition rule unavailable\n");
 
-    // allow us do any ioctl
-    if (db->policyvers >= POLICYDB_VERSION_XPERMS_IOCTL) {
-        ksu_allowxperm(db, KERNEL_SU_DOMAIN, ALL, "blk_file", ALL);
-        ksu_allowxperm(db, KERNEL_SU_DOMAIN, ALL, "fifo_file", ALL);
-        ksu_allowxperm(db, KERNEL_SU_DOMAIN, ALL, "chr_file", ALL);
-        ksu_allowxperm(db, KERNEL_SU_DOMAIN, ALL, "file", ALL);
-    }
-
-    // we need to save allowlist in /data/adb/ksu
-    ksu_allow(db, "kernel", "adb_data_file", "dir", ALL);
-    ksu_allow(db, "kernel", "adb_data_file", "file", ALL);
-    // we need to search /data/app
-    ksu_allow(db, "kernel", "apk_data_file", "file", "open");
+    /* Access for Manager discovery and grant persistence. */
+    ksu_allow(db, "kernel", "kernel", "capability", "dac_override");
+    ksu_allow(db, "kernel", "system_data_file", "dir", "search");
+    ksu_allow(db, "kernel", "system_data_file", "dir", "open");
+    ksu_allow(db, "kernel", "system_data_file", "dir", "read");
+    ksu_allow(db, "kernel", "system_data_file", "dir", "getattr");
+    ksu_allow(db, "kernel", "apk_data_file", "dir", "search");
     ksu_allow(db, "kernel", "apk_data_file", "dir", "open");
     ksu_allow(db, "kernel", "apk_data_file", "dir", "read");
-    ksu_allow(db, "kernel", "apk_data_file", "dir", "search");
-    // we may need to do mount on shell
-    ksu_allow(db, "kernel", "shell_data_file", "file", ALL);
-    // we need to read /data/system/packages.list
-    ksu_allow(db, "kernel", "kernel", "capability", "dac_override");
-    // Android 10+:
-    // http://aospxref.com/android-12.0.0_r3/xref/system/sepolicy/private/file_contexts#512
-    ksu_allow(db, "kernel", "packages_list_file", "file", ALL);
-    // Kernel 4.4
-    ksu_allow(db, "kernel", "packages_list_file", "dir", ALL);
-    // Android 9-:
-    // http://aospxref.com/android-9.0.0_r61/xref/system/sepolicy/private/file_contexts#360
-    ksu_allow(db, "kernel", "system_data_file", "file", ALL);
-    ksu_allow(db, "kernel", "system_data_file", "dir", ALL);
-    // our ksud triggered by init
-    ksu_allow(db, "init", "adb_data_file", "file", ALL);
-    ksu_allow(db, "init", "adb_data_file", "dir", ALL); // #1289
-    ksu_allow(db, "init", KERNEL_SU_DOMAIN, ALL, ALL);
-    // we need to umount modules in zygote
-    ksu_allow(db, "zygote", "adb_data_file", "dir", "search");
+    ksu_allow(db, "kernel", "apk_data_file", "dir", "getattr");
+    ksu_allow(db, "kernel", "adb_data_file", "dir", "search");
+    ksu_allow(db, "kernel", "adb_data_file", "dir", "open");
+    ksu_allow(db, "kernel", "adb_data_file", "dir", "read");
+    ksu_allow(db, "kernel", "adb_data_file", "dir", "getattr");
+    ksu_allow(db, "kernel", "adb_data_file", "dir", "write");
+    ksu_allow(db, "kernel", "adb_data_file", "dir", "add_name");
+    ksu_allow(db, "kernel", "packages_list_file", "file", "open");
+    ksu_allow(db, "kernel", "packages_list_file", "file", "read");
+    ksu_allow(db, "kernel", "packages_list_file", "file", "getattr");
+    ksu_allow(db, "kernel", "apk_data_file", "file", "open");
+    ksu_allow(db, "kernel", "apk_data_file", "file", "read");
+    ksu_allow(db, "kernel", "apk_data_file", "file", "getattr");
+    ksu_allow(db, "kernel", "adb_data_file", "file", "open");
+    ksu_allow(db, "kernel", "adb_data_file", "file", "read");
+    ksu_allow(db, "kernel", "adb_data_file", "file", "getattr");
+    ksu_allow(db, "kernel", "adb_data_file", "file", "write");
+    ksu_allow(db, "kernel", "adb_data_file", "file", "create");
+    ksu_allow(db, "kernel", "adb_data_file", "file", "setattr");
 
-    // copied from Magisk rules
-    // suRights
-    ksu_allow(db, "servicemanager", KERNEL_SU_DOMAIN, "dir", "search");
-    ksu_allow(db, "servicemanager", KERNEL_SU_DOMAIN, "dir", "read");
-    ksu_allow(db, "servicemanager", KERNEL_SU_DOMAIN, "file", "open");
-    ksu_allow(db, "servicemanager", KERNEL_SU_DOMAIN, "file", "read");
-    ksu_allow(db, "servicemanager", KERNEL_SU_DOMAIN, "process", "getattr");
-    ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "process", "sigchld");
+    /* Helper entry and its private state. */
+    ksu_allow(db, "init", "adb_data_file", "dir", "search");
+    ksu_allow(db, "init", "adb_data_file", "file", "getattr");
+    ksu_allow(db, "init", "adb_data_file", "file", "open");
+    ksu_allow(db, "init", "adb_data_file", "file", "read");
+    ksu_allow(db, "init", "adb_data_file", "file", "execute");
+    ksu_allow(db, "init", "adb_data_file", "file", "map");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "dir", "search");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "dir", "open");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "dir", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "dir", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "dir", "write");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "dir", "add_name");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "dir", "remove_name");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "dir", "create");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "dir", "setattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "dir", "rmdir");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "file", "entrypoint");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "file", "open");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "file", "write");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "file", "setattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "file", "create");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "file", "rename");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "file", "unlink");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "file", "execute");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "file", "execute_no_trans");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "file", "map");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "lnk_file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "lnk_file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "lnk_file", "create");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adb_data_file", "lnk_file", "unlink");
+    ksu_allow(db, "init", KERNEL_SU_FILE, "dir", "search");
+    ksu_allow(db, "init", KERNEL_SU_FILE, "file", "getattr");
+    ksu_allow(db, "init", KERNEL_SU_FILE, "file", "open");
+    ksu_allow(db, "init", KERNEL_SU_FILE, "file", "read");
+    ksu_allow(db, "init", KERNEL_SU_FILE, "file", "execute");
+    ksu_allow(db, "init", KERNEL_SU_FILE, "file", "map");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "dir", "search");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "dir", "open");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "dir", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "dir", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "dir", "write");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "dir", "add_name");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "dir", "remove_name");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "dir", "create");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "dir", "setattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "dir", "rmdir");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "file", "entrypoint");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "file", "open");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "file", "write");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "file", "setattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "file", "create");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "file", "rename");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "file", "unlink");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "file", "execute");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "file", "execute_no_trans");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "file", "map");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "lnk_file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "lnk_file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "lnk_file", "create");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, "lnk_file", "unlink");
 
-    // allowLog
-    ksu_allow(db, "logd", KERNEL_SU_DOMAIN, "dir", "search");
-    ksu_allow(db, "logd", KERNEL_SU_DOMAIN, "file", "read");
-    ksu_allow(db, "logd", KERNEL_SU_DOMAIN, "file", "open");
-    ksu_allow(db, "logd", KERNEL_SU_DOMAIN, "file", "getattr");
-
-    // dumpsys, send fd
-    ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "fd", "use");
-    ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "fifo_file", "write");
-    ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "fifo_file", "read");
-    ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "fifo_file", "open");
-    ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "fifo_file", "getattr");
-    ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "unix_stream_socket", "read");
-    ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "unix_stream_socket", "write");
-    ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "unix_stream_socket", "connectto");
-    ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "unix_stream_socket", "getopt");
-    ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "unix_stream_socket", "getattr");
-
-    // use memfd created by su domain
-    ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "memfd_file", "execute");
-    ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "memfd_file", "getattr");
-    ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "memfd_file", "map");
-    ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "memfd_file", "read");
-    ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "memfd_file", "write");
-
-    // bootctl
-    ksu_allow(db, "hwservicemanager", KERNEL_SU_DOMAIN, "dir", "search");
-    ksu_allow(db, "hwservicemanager", KERNEL_SU_DOMAIN, "file", "read");
-    ksu_allow(db, "hwservicemanager", KERNEL_SU_DOMAIN, "file", "open");
-    ksu_allow(db, "hwservicemanager", KERNEL_SU_DOMAIN, "process", "getattr");
-
-    // For mounting loop devices, mirrors, tmpfs
-    ksu_allow(db, "kernel", ALL, "file", "read");
-    ksu_allow(db, "kernel", ALL, "file", "write");
-
-    // Allow all binder transactions
-    ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "binder", ALL);
-
-    // Allow system server kill su process
-    ksu_allow(db, "system_server", KERNEL_SU_DOMAIN, "process", "getpgid");
-    ksu_allow(db, "system_server", KERNEL_SU_DOMAIN, "process", "sigkill");
+    /* Dynamic loader, system tools and process lifecycle. */
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_file", "file", "open");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_file", "file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_file", "file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_file", "file", "execute");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_file", "file", "map");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_file", "file", "execute_no_trans");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "shell_exec", "file", "open");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "shell_exec", "file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "shell_exec", "file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "shell_exec", "file", "execute");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "shell_exec", "file", "map");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "shell_exec", "file", "execute_no_trans");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "toolbox_exec", "file", "open");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "toolbox_exec", "file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "toolbox_exec", "file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "toolbox_exec", "file", "execute");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "toolbox_exec", "file", "map");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "toolbox_exec", "file", "execute_no_trans");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_lib_file", "file", "open");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_lib_file", "file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_lib_file", "file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_lib_file", "file", "execute");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_lib_file", "file", "map");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_lib_file", "file", "execute_no_trans");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_linker_exec", "file", "open");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_linker_exec", "file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_linker_exec", "file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_linker_exec", "file", "execute");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_linker_exec", "file", "map");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_linker_exec", "file", "execute_no_trans");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "rootfs", "dir", "search");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "rootfs", "dir", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_file", "dir", "search");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_file", "dir", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_data_file", "dir", "search");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_data_file", "dir", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_lib_file", "dir", "search");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_lib_file", "dir", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "device", "dir", "search");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "device", "dir", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "proc", "dir", "search");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "proc", "dir", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "tmpfs", "dir", "search");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "tmpfs", "dir", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_file", "lnk_file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "system_file", "lnk_file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "process", "fork");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "process", "sigchld");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "process", "signal");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "process", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "process", "setrlimit");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "capability", "setuid");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "capability", "setgid");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "capability", "chown");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "capability", "fowner");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "capability", "dac_override");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "fifo_file", "create");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "fifo_file", "open");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "fifo_file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "fifo_file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "fifo_file", "write");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "fifo_file", "ioctl");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "unix_dgram_socket", "create");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "unix_dgram_socket", "connect");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "unix_dgram_socket", "write");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "unix_dgram_socket", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "unix_dgram_socket", "getopt");
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_DOMAIN, "unix_dgram_socket", "setopt");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "logdw_socket", "sock_file", "write");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "logd", "unix_dgram_socket", "sendto");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "init", "fd", "use");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "init", "process", "sigchld");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "init", "fifo_file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "init", "fifo_file", "write");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "init", "fifo_file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "shell", "fd", "use");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "shell", "process", "sigchld");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "shell", "fifo_file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "shell", "fifo_file", "write");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "shell", "fifo_file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adbd", "fd", "use");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adbd", "process", "sigchld");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adbd", "fifo_file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adbd", "fifo_file", "write");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "adbd", "fifo_file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "null_device", "chr_file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "null_device", "chr_file", "open");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "null_device", "chr_file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "null_device", "chr_file", "write");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "null_device", "chr_file", "ioctl");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "devpts", "chr_file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "devpts", "chr_file", "open");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "devpts", "chr_file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "devpts", "chr_file", "write");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "devpts", "chr_file", "ioctl");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "shell_devpts", "chr_file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "shell_devpts", "chr_file", "open");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "shell_devpts", "chr_file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "shell_devpts", "chr_file", "write");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "shell_devpts", "chr_file", "ioctl");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "owntty_device", "chr_file", "getattr");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "owntty_device", "chr_file", "open");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "owntty_device", "chr_file", "read");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "owntty_device", "chr_file", "write");
+    ksu_allow(db, KERNEL_SU_DOMAIN, "owntty_device", "chr_file", "ioctl");
 
     return 0;
 }
@@ -420,7 +533,7 @@ static int apply_one_sepolicy_cmd(struct policydb *db,
         }
 
         if (header->subcmd == KSU_SEPOLICY_SUBCMD_TYPE_STATE_PERMISSIVE) {
-            success = ksu_permissive(db, args[0]);
+            return -EPERM; /* No permissive domains via module policy. */
         } else if (header->subcmd == KSU_SEPOLICY_SUBCMD_TYPE_STATE_ENFORCE) {
             success = ksu_enforce(db, args[0]);
         } else {
