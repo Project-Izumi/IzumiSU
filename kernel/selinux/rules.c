@@ -125,6 +125,12 @@ static int apply_kernelsu_rules_fn(void *ptr)
     ksu_allow(db, "untrusted_app", KERNEL_SU_DOMAIN, "binder", "call");
     ksu_allow(db, "untrusted_app", KERNEL_SU_DOMAIN, "binder", "transfer");
 
+    /* IBinder::shellCommand passes stdin, stdout and stderr. The receiver
+     * needs both the descriptor and the corresponding pipe access. */
+    ksu_allow(db, "system_server", KERNEL_SU_DOMAIN, "fd", "use");
+    ksu_allow(db, "system_server", KERNEL_SU_DOMAIN, "fifo_file", "read");
+    ksu_allow(db, "system_server", KERNEL_SU_DOMAIN, "fifo_file", "write");
+
     /* Access for Manager discovery and grant persistence. */
     ksu_allow(db, "kernel", "kernel", "capability", "dac_override");
     ksu_allow(db, "kernel", "system_data_file", "dir", "search");
