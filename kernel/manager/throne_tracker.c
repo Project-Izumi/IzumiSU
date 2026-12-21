@@ -303,9 +303,28 @@ static void update_retry(bool missing_key)
 	}
 }
 
-static void track_packages(bool prune_only, bool retry)
+/*
+ * On Ocean the Android package writer has a live FBE session. Only its
+ * deferred packages.list callback can opt into this read context. Never
+ * retain a pointer to the writer or its creds for background work.
+ */
+static bool use_package_writer(bool event, bool retry, bool prune_only)
+{
+#if defined(CONFIG_KEYS) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 10, 0)
+	return event && !retry && !prune_only && !ksu_is_manager_appid_valid() &&
+	       current->mm && !(current->flags & (PF_KTHREAD | PF_EXITING)) &&
+	       current_uid().val == 1000 && current_fsuid().val == 1000 &&
+	       current_cred()->session_keyring != NULL;
+#else
+	return false;
+#endif
+}
+
+static void track_packages(bool prune_only, bool retry, bool event)
 {
 	bool missing_key = false;
+	bool writer;
+	const struct cred *old_cred = NULL;
 
 	mutex_lock(&throne_tracker_mutex);
 	if (tracker_stopping || (retry && (!retry_needed || ksu_is_manager_appid_valid()))) {
@@ -316,7 +335,11 @@ static void track_packages(bool prune_only, bool retry)
 		retry_needed = false;
 		pr_notice("Manager retry %u starting\n", retries_queued);
 	}
-	const struct cred *old_cred = override_creds(ksu_cred);
+	writer = use_package_writer(event, retry, prune_only);
+	if (event && !ksu_is_manager_appid_valid())
+		pr_info("ocean-discovery package_event writer=%d\n", writer);
+	if (!writer)
+		old_cred = override_creds(ksu_cred);
 	struct file *fp = filp_open(SYSTEM_PACKAGES_LIST_PATH, O_RDONLY, 0);
 	if (IS_ERR(fp)) {
 		pr_err("%s: open " SYSTEM_PACKAGES_LIST_PATH " failed: %ld\n", __func__,
@@ -444,6 +467,9 @@ static void track_packages(bool prune_only, bool retry)
 		pr_info("Searching manager...\n");
 #endif
 		search_manager("/data/app", 2, &uid_list, &missing_key);
+		if (event)
+			pr_info("ocean-discovery writer=%d verified=%d missing_key=%d\n",
+				writer, ksu_is_manager_appid_valid(), missing_key);
 		if (retry)
 			pr_notice("Manager retry %u verified=%d missing_key=%d\n",
 				  retries_queued, ksu_is_manager_appid_valid(), missing_key);
@@ -462,18 +488,24 @@ out:
 		kfree(np);
 	}
 out_revert_cred:
-	revert_creds(old_cred);
+	if (old_cred)
+		revert_creds(old_cred);
 	mutex_unlock(&throne_tracker_mutex);
 }
 
 void track_throne(bool prune_only)
 {
-	track_packages(prune_only, false);
+	track_packages(prune_only, false, false);
+}
+
+void track_package_event(void)
+{
+	track_packages(false, false, true);
 }
 
 static void retry_manager(struct work_struct *work)
 {
-	track_packages(false, true);
+	track_packages(false, true, false);
 }
 
 void __init ksu_throne_tracker_init()

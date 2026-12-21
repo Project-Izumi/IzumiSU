@@ -41,7 +41,7 @@ static void ksu_track_throne_tw_func(struct callback_head *cb)
 	/* 4.14 kernel/exit.c runs exit_task_work() after exit_fs(). */
 	if (current->flags & PF_EXITING)
 		return;
-	track_throne(false);
+	track_package_event();
 }
 
 static void ksu_defer_track_throne(void)
