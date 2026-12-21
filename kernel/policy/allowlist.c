@@ -458,7 +458,7 @@ static void do_persistent_allow_list(struct callback_head *_cb)
     struct file *fp =
         filp_open(KERNEL_SU_ALLOWLIST, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (IS_ERR(fp)) {
-        pr_err("save_allow_list create file failed: %ld\n", PTR_ERR(fp));
+        pr_err("ocean-al save open errno=%ld\n", PTR_ERR(fp));
         goto out;
     }
 
@@ -558,6 +558,20 @@ static void migrate_profile(u32 version, struct app_profile *profile)
     profile->version = KSU_APP_PROFILE_VER;
 }
 
+/* Never print header bytes: a short read may leave them uninitialized. */
+static bool ocean_header_read_ok(const char *field, ssize_t n)
+{
+	if (n == (ssize_t)sizeof(u32))
+		return true;
+	if (n < 0)
+		pr_err("ocean-al load %s read errno=%zd\n", field, n);
+	else if (!n)
+		pr_err("ocean-al load %s eof\n", field);
+	else
+		pr_err("ocean-al load %s short bytes=%zd\n", field, n);
+	return false;
+}
+
 void ksu_load_allow_list()
 {
 #ifdef CONFIG_KSU_DISABLE_POLICY
@@ -575,29 +589,26 @@ void ksu_load_allow_list()
 	// load allowlist now!
 	fp = filp_open(KERNEL_SU_ALLOWLIST, O_RDONLY, 0);
 	if (IS_ERR(fp)) {
-		pr_err("load_allow_list open file failed: %ld\n", PTR_ERR(fp));
+		pr_err("ocean-al load open errno=%ld\n", PTR_ERR(fp));
 		return;
 	}
 
-	// verify magic
-	if (ksu_kernel_read_compat(fp, &magic, sizeof(magic), &off) != sizeof(magic) ||
-	    magic != FILE_MAGIC) {
-		pr_err("allowlist file invalid: %d!\n", magic);
+	ret = ksu_kernel_read_compat(fp, &magic, sizeof(magic), &off);
+	if (!ocean_header_read_ok("magic", ret))
+		goto exit;
+	if (magic != FILE_MAGIC) {
+		pr_err("ocean-al load magic mismatch\n");
 		goto exit;
 	}
 
-	// get file version
-	if (ksu_kernel_read_compat(fp, &version, sizeof(version), &off) != sizeof(version)) {
-		pr_err("allowlist read version: %d failed\n", version);
+	ret = ksu_kernel_read_compat(fp, &version, sizeof(version), &off);
+	if (!ocean_header_read_ok("version", ret))
 		goto exit;
-	}
-
 	if (version < 2 || version > KSU_APP_PROFILE_VER) {
-		pr_err("invalid allowlist version: %d\n", version);
+		pr_err("ocean-al load version unsupported\n");
 		goto exit;
 	}
-
-	pr_info("allowlist version: %d\n", version);
+	pr_info("ocean-al load header valid\n");
 
 	static const size_t kAppProfileSizePreV4 = 776;
 	app_profile_size = version < KSU_APP_PROFILE_VER ? kAppProfileSizePreV4 : sizeof(struct app_profile);
@@ -608,8 +619,12 @@ void ksu_load_allow_list()
 		ret = ksu_kernel_read_compat(fp, &profile, app_profile_size, &off);
 
 		if (ret != app_profile_size) {
-			if (ret != 0)
-				pr_info("load_allow_list read err: %zd\n", ret);
+			if (ret < 0)
+				pr_err("ocean-al load record read errno=%zd\n", ret);
+			else if (ret > 0)
+				pr_err("ocean-al load record short\n");
+			else
+				pr_info("ocean-al load record eof\n");
 			break;
 		}
 
