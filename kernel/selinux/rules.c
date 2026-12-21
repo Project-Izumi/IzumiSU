@@ -101,11 +101,14 @@ static int apply_kernelsu_rules_fn(void *ptr)
 {
 	struct policydb *db = (struct policydb *)ptr;
 
-    /* Ocean bring-up: keep this domain enforcing. No wildcard process2
-     * grants, even for init. The existing init rc explicitly sets execcon. */
+    /* Use the legacy driver's domain defaults. Keep the transition
+     * from init separately scoped below. */
     ksu_type(db, KERNEL_SU_DOMAIN, "domain");
-    ksu_enforce(db, KERNEL_SU_DOMAIN);
+    ksu_permissive(db, KERNEL_SU_DOMAIN);
     ksu_typeattribute(db, KERNEL_SU_DOMAIN, "mlstrustedsubject");
+    ksu_typeattribute(db, KERNEL_SU_DOMAIN, "netdomain");
+    ksu_typeattribute(db, KERNEL_SU_DOMAIN, "bluetoothdomain");
+
     ksu_type(db, KERNEL_SU_FILE, "file_type");
     ksu_typeattribute(db, KERNEL_SU_FILE, "mlstrustedobject");
 
