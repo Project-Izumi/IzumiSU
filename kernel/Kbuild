@@ -125,18 +125,12 @@ ccflags-y += -DKSU_VERSION=$(KSU_VERSION)
 $(info -- KernelSU-Next tag: $(KSU_VERSION_TAG))
 ccflags-y += -DKSU_VERSION_TAG=\"$(KSU_VERSION_TAG)\"
 
-ifndef KSU_NEXT_MANAGER_SIZE
-KSU_NEXT_MANAGER_SIZE := 0x3e6
-endif
-
-ifndef KSU_NEXT_MANAGER_HASH
-KSU_NEXT_MANAGER_HASH := 79e590113c4c4c0c222978e413a5faa801666957b1212a328e46c00c69821bf7
-endif
-
-ifdef KSU_MANAGER_PACKAGE
+# IzumiSU release Manager. The separately packaged preview shares this signer.
+KSU_MANAGER_PACKAGE := moe.izumi.izumisu
+KSU_NEXT_MANAGER_SIZE := 0x409
+KSU_NEXT_MANAGER_HASH := d484f00cd0c6d875d09d98a10ad5c3c66c01fc4cc9bbbbbb4017a5585bc13970
 ccflags-y += -DKSU_MANAGER_PACKAGE=\"$(KSU_MANAGER_PACKAGE)\"
-$(info -- KernelSU-Next Manager package name: $(KSU_MANAGER_PACKAGE))
-endif
+$(info -- IzumiSU Manager package name: $(KSU_MANAGER_PACKAGE))
 
 $(info -- KernelSU-Next Manager signature size: $(KSU_NEXT_MANAGER_SIZE))
 $(info -- KernelSU-Next Manager signature hash: $(KSU_NEXT_MANAGER_HASH))
